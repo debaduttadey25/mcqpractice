@@ -5,4 +5,4 @@ export type Question = {
   correctAnswer: number
 }
 
-export type QuizStage = 'upload' | 'quiz' | 'review'
+export type QuizStage = 'upload' | 'setup' | 'quiz' | 'review'
