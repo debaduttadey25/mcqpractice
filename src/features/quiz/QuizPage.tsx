@@ -3,6 +3,15 @@ import './quiz.css'
 import type { Question, QuizStage } from './types'
 import { validateQuestions } from './validation'
 
+const questionFormat = `[
+  {
+    "id": 1,
+    "question": "Which keyword declares a variable?",
+    "options": ["var", "int", "string", "define"],
+    "correctAnswer": 0
+  }
+]`
+
 function QuizPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [questions, setQuestions] = useState<Question[]>([])
@@ -11,6 +20,7 @@ function QuizPage() {
   const [error, setError] = useState('')
   const [fileName, setFileName] = useState('')
   const [pastedJson, setPastedJson] = useState('')
+  const [copyStatus, setCopyStatus] = useState('')
 
   const loadJson = (jsonText: string, sourceName: string) => {
     setError('')
@@ -47,6 +57,19 @@ function QuizPage() {
     }
   }
 
+  const copyQuestionFormat = async () => {
+    try {
+      if (!navigator.clipboard) {
+        setCopyStatus('Clipboard access is unavailable. Select and copy the example instead.')
+        return
+      }
+      await navigator.clipboard.writeText(questionFormat)
+      setCopyStatus('Example copied to clipboard.')
+    } catch {
+      setCopyStatus('Could not copy. Select and copy the example instead.')
+    }
+  }
+
   const startOver = () => {
     setQuestions([])
     setAnswers({})
@@ -79,52 +102,68 @@ function QuizPage() {
               Bring your questions. We’ll turn them into a focused quiz, then help you see exactly how you did.
             </p>
 
-            <div className="upload-card">
-              <div className="upload-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" />
-                </svg>
+            <div className="upload-grid">
+              <div className="upload-card">
+                <div className="upload-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" />
+                  </svg>
+                </div>
+                <h2>Bring your questions</h2>
+                <p>Upload a JSON file or paste your JSON below.</p>
+                <button className="primary-button" type="button" onClick={() => fileInput.current?.click()}>
+                  Choose a JSON file <span aria-hidden="true">↗</span>
+                </button>
+                <input
+                  ref={fileInput}
+                  className="visually-hidden"
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(event) => {
+                    void handleFile(event.target.files?.[0])
+                    event.target.value = ''
+                  }}
+                  aria-label="Choose a JSON quiz file"
+                />
+                <span className="file-hint">JSON file · Up to 10 MB</span>
+                <div className="input-divider"><span>OR PASTE JSON</span></div>
+                <textarea
+                  className="json-textarea"
+                  value={pastedJson}
+                  onChange={(event) => setPastedJson(event.target.value)}
+                  placeholder={'[\n  {\n    "id": 1,\n    "question": "Which keyword declares a variable?",\n    "options": ["var", "int", "string", "define"],\n    "correctAnswer": 0\n  }\n]'}
+                  aria-label="Paste quiz JSON"
+                  spellCheck={false}
+                />
+                <button
+                  className="primary-button paste-button"
+                  type="button"
+                  disabled={!pastedJson.trim()}
+                  onClick={() => loadJson(pastedJson, 'Pasted JSON')}
+                >
+                  Create quiz from JSON <span aria-hidden="true">→</span>
+                </button>
+                {error && <p className="error-message" role="alert">{error}</p>}
               </div>
-              <h2>Bring your questions</h2>
-              <p>Upload a JSON file or paste your JSON below.</p>
-              <button className="primary-button" type="button" onClick={() => fileInput.current?.click()}>
-                Choose a JSON file <span aria-hidden="true">↗</span>
-              </button>
-              <input
-                ref={fileInput}
-                className="visually-hidden"
-                type="file"
-                accept=".json,application/json"
-                onChange={(event) => {
-                  void handleFile(event.target.files?.[0])
-                  event.target.value = ''
-                }}
-                aria-label="Choose a JSON quiz file"
-              />
-              <span className="file-hint">JSON file · Up to 10 MB</span>
-              <div className="input-divider"><span>OR PASTE JSON</span></div>
-              <textarea
-                className="json-textarea"
-                value={pastedJson}
-                onChange={(event) => setPastedJson(event.target.value)}
-                placeholder={'[\n  {\n    "id": 1,\n    "question": "Which keyword declares a variable?",\n    "options": ["var", "int", "string", "define"],\n    "correctAnswer": 0\n  }\n]'}
-                aria-label="Paste quiz JSON"
-                spellCheck={false}
-              />
-              <button
-                className="primary-button paste-button"
-                type="button"
-                disabled={!pastedJson.trim()}
-                onClick={() => loadJson(pastedJson, 'Pasted JSON')}
-              >
-                Create quiz from JSON <span aria-hidden="true">→</span>
-              </button>
-              {error && <p className="error-message" role="alert">{error}</p>}
-            </div>
 
-            <div className="format-note">
-              <span className="format-check" aria-hidden="true">✓</span>
-              <p><strong>Simple format, no setup.</strong> Set correctAnswer to a number (0 selects the first option; don’t put it in quotes).</p>
+              <div className="format-guide">
+                <div className="format-guide-heading">
+                  <div>
+                    <h3>Question format</h3>
+                    <p>Use this structure for each question in your JSON array.</p>
+                  </div>
+                  <button className="copy-button" type="button" onClick={() => void copyQuestionFormat()}>
+                    Copy example
+                  </button>
+                </div>
+                <pre className="format-example"><code>{questionFormat}</code></pre>
+                <ul className="format-instructions">
+                  <li><code>id</code> should be unique for each question.</li>
+                  <li><code>options</code> needs at least two answer choices.</li>
+                  <li><code>correctAnswer</code> is a zero-based option number: 0 is the first choice, 1 the second, and so on.</li>
+                </ul>
+                <p className="copy-status" role="status" aria-live="polite">{copyStatus}</p>
+              </div>
             </div>
           </section>
         )}
