@@ -1,88 +1,25 @@
 import { useRef, useState } from 'react'
-import './Page1.css'
+import './quiz.css'
+import type { Question, QuizStage } from './types'
+import { validateQuestions } from './validation'
 
-type Question = {
-  id: string | number
-  question: string
-  options: string[]
-  answer: string
-}
-
-type QuizStage = 'upload' | 'quiz' | 'review'
-
-function validateQuestions(value: unknown): Question[] {
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new Error('Your JSON file must contain a non-empty array of questions.')
-  }
-
-  const ids = new Set<string | number>()
-  return value.map((item, index) => {
-    const number = index + 1
-    if (!item || typeof item !== 'object') {
-      throw new Error(`Question ${number} must be an object.`)
-    }
-
-    const question = item as Record<string, unknown>
-    if (
-      (typeof question.id !== 'string' && typeof question.id !== 'number') ||
-      (typeof question.id === 'string' && !question.id.trim()) ||
-      (typeof question.id === 'number' && !Number.isFinite(question.id))
-    ) {
-      throw new Error(`Question ${number} needs a string or number id.`)
-    }
-    if (ids.has(question.id)) {
-      throw new Error(`Question ${number} has a duplicate id.`)
-    }
-    ids.add(question.id)
-
-    if (typeof question.question !== 'string' || !question.question.trim()) {
-      throw new Error(`Question ${number} needs question text.`)
-    }
-    if (
-      !Array.isArray(question.options) ||
-      question.options.length < 2 ||
-      question.options.some((option) => typeof option !== 'string' || !option.trim())
-    ) {
-      throw new Error(`Question ${number} needs at least two non-empty options.`)
-    }
-    if (
-      typeof question.answer !== 'string' ||
-      !question.options.includes(question.answer)
-    ) {
-      throw new Error(`Question ${number}'s answer must exactly match one of its options.`)
-    }
-
-    return {
-      id: question.id,
-      question: question.question,
-      options: question.options,
-      answer: question.answer,
-    }
-  })
-}
-
-function Page1() {
+function QuizPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [questions, setQuestions] = useState<Question[]>([])
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [answers, setAnswers] = useState<Record<string, number>>({})
   const [stage, setStage] = useState<QuizStage>('upload')
   const [error, setError] = useState('')
   const [fileName, setFileName] = useState('')
+  const [pastedJson, setPastedJson] = useState('')
 
-  const handleFile = async (file?: File) => {
-    if (!file) return
+  const loadJson = (jsonText: string, sourceName: string) => {
     setError('')
-    if (!file.name.toLowerCase().endsWith('.json')) {
-      setError('Please choose a .json file.')
-      return
-    }
-
     try {
-      const parsed: unknown = JSON.parse(await file.text())
+      const parsed: unknown = JSON.parse(jsonText)
       const validated = validateQuestions(parsed)
       setQuestions(validated)
       setAnswers({})
-      setFileName(file.name)
+      setFileName(sourceName)
       setStage('quiz')
     } catch (reason) {
       setError(
@@ -95,17 +32,33 @@ function Page1() {
     }
   }
 
+  const handleFile = async (file?: File) => {
+    if (!file) return
+    setError('')
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      setError('Please choose a .json file.')
+      return
+    }
+
+    try {
+      loadJson(await file.text(), file.name)
+    } catch {
+      setError('Could not read this file. Please try another JSON file.')
+    }
+  }
+
   const startOver = () => {
     setQuestions([])
     setAnswers({})
     setFileName('')
     setError('')
+    setPastedJson('')
     setStage('upload')
     if (fileInput.current) fileInput.current.value = ''
   }
 
   const answeredCount = Object.keys(answers).length
-  const correctCount = questions.filter((question) => answers[String(question.id)] === question.answer).length
+  const correctCount = questions.filter((question) => answers[String(question.id)] === question.correctAnswer).length
 
   return (
     <main className="app-shell">
@@ -132,8 +85,8 @@ function Page1() {
                   <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" />
                 </svg>
               </div>
-              <h2>Start with your question file</h2>
-              <p>Upload a JSON file and your quiz will be ready in seconds.</p>
+              <h2>Bring your questions</h2>
+              <p>Upload a JSON file or paste your JSON below.</p>
               <button className="primary-button" type="button" onClick={() => fileInput.current?.click()}>
                 Choose a JSON file <span aria-hidden="true">↗</span>
               </button>
@@ -148,13 +101,30 @@ function Page1() {
                 }}
                 aria-label="Choose a JSON quiz file"
               />
-              <span className="file-hint">JSON format · Up to 10 MB</span>
+              <span className="file-hint">JSON file · Up to 10 MB</span>
+              <div className="input-divider"><span>OR PASTE JSON</span></div>
+              <textarea
+                className="json-textarea"
+                value={pastedJson}
+                onChange={(event) => setPastedJson(event.target.value)}
+                placeholder={'[\n  {\n    "id": 1,\n    "question": "Which keyword declares a variable?",\n    "options": ["var", "int", "string", "define"],\n    "correctAnswer": 0\n  }\n]'}
+                aria-label="Paste quiz JSON"
+                spellCheck={false}
+              />
+              <button
+                className="primary-button paste-button"
+                type="button"
+                disabled={!pastedJson.trim()}
+                onClick={() => loadJson(pastedJson, 'Pasted JSON')}
+              >
+                Create quiz from JSON <span aria-hidden="true">→</span>
+              </button>
               {error && <p className="error-message" role="alert">{error}</p>}
             </div>
 
             <div className="format-note">
               <span className="format-check" aria-hidden="true">✓</span>
-              <p><strong>Simple format, no setup.</strong> Each question needs a question, options, and an answer.</p>
+              <p><strong>Simple format, no setup.</strong> Set correctAnswer to a number (0 selects the first option; don’t put it in quotes).</p>
             </div>
           </section>
         )}
@@ -186,13 +156,13 @@ function Page1() {
                     </legend>
                     <div className="options-list">
                       {question.options.map((option, optionIndex) => (
-                        <label className={`option-row${answers[questionKey] === option ? ' selected' : ''}`} key={`${optionIndex}-${option}`}>
+                        <label className={`option-row${answers[questionKey] === optionIndex ? ' selected' : ''}`} key={`${optionIndex}-${option}`}>
                           <input
                             type="radio"
                             name={`question-${questionKey}`}
-                            value={option}
-                            checked={answers[questionKey] === option}
-                            onChange={() => setAnswers((current) => ({ ...current, [questionKey]: option }))}
+                            value={optionIndex}
+                            checked={answers[questionKey] === optionIndex}
+                            onChange={() => setAnswers((current) => ({ ...current, [questionKey]: optionIndex }))}
                           />
                           <span className="custom-radio" aria-hidden="true" />
                           <span>{option}</span>
@@ -239,7 +209,7 @@ function Page1() {
             <div className="review-list">
               {questions.map((question, index) => {
                 const selectedAnswer = answers[String(question.id)]
-                const isCorrect = selectedAnswer === question.answer
+                const isCorrect = selectedAnswer === question.correctAnswer
                 return (
                   <article className={`review-card ${isCorrect ? 'review-correct' : 'review-incorrect'}`} key={String(question.id)}>
                     <div className="review-question">
@@ -252,12 +222,12 @@ function Page1() {
                     <div className="answer-summary">
                       <div className={`answer-line${isCorrect ? ' answer-line-correct' : ' answer-line-incorrect'}`}>
                         <span className="answer-label">YOUR ANSWER</span>
-                        <span>{selectedAnswer || 'Not answered'}</span>
+                        <span>{selectedAnswer === undefined ? 'Not answered' : question.options[selectedAnswer]}</span>
                       </div>
                       {!isCorrect && (
                         <div className="answer-line answer-line-correct">
                           <span className="answer-label">CORRECT ANSWER</span>
-                          <span>{question.answer}</span>
+                          <span>{question.options[question.correctAnswer]}</span>
                         </div>
                       )}
                     </div>
@@ -280,9 +250,9 @@ function Page1() {
           </section>
         )}
       </div>
-      <footer className="page-footer">Made for curious minds <span aria-hidden="true">✳</span></footer>
+      {/* <footer className="page-footer">Made for curious minds <span aria-hidden="true">✳</span></footer> */}
     </main>
   )
 }
 
-export default Page1
+export default QuizPage

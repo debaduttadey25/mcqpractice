@@ -1,14 +1,11 @@
-import { useState } from 'react'
-import { BrowserRouter, Routes, Route, Link } from 'react-router'
-import Page1 from './Page1.tsx'
+import { BrowserRouter, Routes, Route } from 'react-router'
+import QuizPage from './features/quiz/QuizPage'
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
     <>
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={<Page1 />} />
+                <Route path="/" element={<QuizPage />} />
             </Routes>
         </BrowserRouter>
     </>
